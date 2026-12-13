@@ -4,11 +4,13 @@
  *
  * Usage:
  *   npm run analyze -- <roster.csv> <params.json> [--verbose] [--md <report.md>] [--sequential]
+ *                      [--event auto|none|<event id>]
  *
  * params.json is created with the web app's editor (export), or
  * from example_params.json. --md also writes the report as markdown
  * (e.g. GitHub Actions job summary). Independent lineups are computed
  * in parallel (worker_threads, this same file); --sequential disables it.
+ * --event overrides the eventMode of params.json (which event values apply, e.g. epicBall).
  */
 
 import * as fs from "fs";
@@ -22,7 +24,7 @@ import {
 import { Reporter } from "./report";
 
 function usage(): never {
-    console.error("Usage: npm run analyze -- <roster.csv> <params.json> [--verbose] [--md <report.md>] [--sequential]");
+    console.error("Usage: npm run analyze -- <roster.csv> <params.json> [--verbose] [--md <report.md>] [--sequential] [--event auto|none|<event id>]");
     process.exit(1);
 }
 
@@ -51,7 +53,7 @@ function spawnRunners(data: LineupWorkerData): { runners: ((job: number[]) => Pr
 function workerMain(): void {
     const { csvText, paramsText } = workerData as LineupWorkerData;
     const players = parseCSVText(csvText);
-    const params = parseParams(paramsText);
+    const params = parseParams(paramsText, players);
     parentPort!.on("message", (job: number[]) => parentPort!.postMessage(solveLineupJob(players, params, job)));
 }
 
@@ -61,6 +63,7 @@ async function main(): Promise<void> {
     const sequential = rawArgs.includes("--sequential");
 
     let mdPath: string | null = null;
+    let eventMode: string | null = null;
     const args: string[] = [];
     for (let i = 0; i < rawArgs.length; i++) {
         const a = rawArgs[i];
@@ -68,6 +71,16 @@ async function main(): Promise<void> {
         if (a === "--md") {
             mdPath = rawArgs[i + 1] ?? null;
             i++;
+            continue;
+        }
+        if (a === "--event") {
+            eventMode = rawArgs[i + 1] ?? null;
+            if (!eventMode) usage();
+            i++;
+            continue;
+        }
+        if (a.startsWith("--event=")) {
+            eventMode = a.slice("--event=".length);
             continue;
         }
         if (a.startsWith("--md=")) {
@@ -81,9 +94,14 @@ async function main(): Promise<void> {
     if (!csvPath || !paramsPath) usage();
 
     const csvText = fs.readFileSync(path.resolve(csvPath), "utf-8");
-    const paramsText = fs.readFileSync(path.resolve(paramsPath), "utf-8");
+    let paramsText = fs.readFileSync(path.resolve(paramsPath), "utf-8");
+    if (eventMode) {
+        let raw: unknown;
+        try { raw = JSON.parse(paramsText); } catch { raw = null; }
+        if (raw && typeof raw === "object") paramsText = JSON.stringify({ ...raw, eventMode });
+    }
     const players = parseCSVText(csvText);
-    const params = parseParams(paramsText);
+    const params = parseParams(paramsText, players);
 
     const consoleReporter = new ConsoleReporter();
     consoleReporter.verbose = verbose;

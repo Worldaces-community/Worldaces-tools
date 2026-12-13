@@ -310,5 +310,124 @@
         "Pisces": 5
       }
     }
+  },
+  "eventMode": "auto",
+  "events": {
+    "epicBall": {
+      "traitWeight": 1,
+      "offensiveStackFactor": 0.5,
+      "roles": {
+        "setter": {
+          "traitBonuses": {
+            "Heal": 2,
+            "Cleanse": 2,
+            "Revenge": 2,
+            "Martyr": 2,
+            "Empower": 8,
+            "Spread": 8,
+            "Reflect": 2,
+            "Hex": 2,
+            "Doom": 2,
+            "Blind": 2,
+            "Thunder": 2,
+            "Poison": 2,
+            "Drain": 2,
+            "Silence": 2,
+            "Ice": 2,
+            "Burn": 2,
+            "Blast": 2
+          }
+        },
+        "outsideHitter": {
+          "traitBonuses": {
+            "Heal": 8,
+            "Cleanse": 5,
+            "Revenge": 5,
+            "Martyr": 5,
+            "Empower": 2,
+            "Spread": 2,
+            "Reflect": 2,
+            "Hex": 8,
+            "Doom": 8,
+            "Blind": 8,
+            "Thunder": 5,
+            "Poison": 5,
+            "Drain": 5,
+            "Silence": 5,
+            "Ice": 5,
+            "Burn": 5,
+            "Blast": 5
+          }
+        },
+        "middleBlocker": {
+          "traitBonuses": {
+            "Heal": 2,
+            "Cleanse": 2,
+            "Revenge": 2,
+            "Martyr": 2,
+            "Empower": 2,
+            "Spread": 2,
+            "Reflect": 8,
+            "Hex": 5,
+            "Doom": 5,
+            "Blind": 5,
+            "Thunder": 5,
+            "Poison": 5,
+            "Drain": 5,
+            "Silence": 5,
+            "Ice": 5,
+            "Burn": 5,
+            "Blast": 5
+          }
+        },
+        "oppositeHitter": {
+          "traitBonuses": {
+            "Heal": 2,
+            "Cleanse": 2,
+            "Revenge": 5,
+            "Martyr": 2,
+            "Empower": 2,
+            "Spread": 2,
+            "Reflect": 5,
+            "Hex": 8,
+            "Doom": 8,
+            "Blind": 8,
+            "Thunder": 5,
+            "Poison": 5,
+            "Drain": 5,
+            "Silence": 5,
+            "Ice": 5,
+            "Burn": 5,
+            "Blast": 8
+          }
+        },
+        "libero": {
+          "traitBonuses": {
+            "Heal": 8,
+            "Cleanse": 8,
+            "Revenge": 5,
+            "Martyr": 5,
+            "Empower": 5,
+            "Spread": 2,
+            "Reflect": 0,
+            "Hex": 0,
+            "Doom": 0,
+            "Blind": 0,
+            "Thunder": 0,
+            "Poison": 0,
+            "Drain": 0,
+            "Silence": 0,
+            "Ice": 0,
+            "Burn": 0,
+            "Blast": 0
+          }
+        }
+      },
+      "settings": {
+        "lineup": {
+          "subObjectiveWeight": 0.6
+        }
+      }
+    }
   }
 }

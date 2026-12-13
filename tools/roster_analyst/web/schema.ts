@@ -7,6 +7,7 @@
 import { ALL_STATS, ALL_TRAITS } from "../src/config/constants";
 import { ALL_SIGNS, LIBERO_SIGN_EFFECT } from "../src/config/signs";
 import { DEFAULT_SETTINGS, Settings } from "../src/config/settings";
+import { EVENTS, GameEvent } from "../src/config/events";
 import type { RoleName, Sign } from "../src/types";
 import starter from "../example_params.json";
 
@@ -29,13 +30,28 @@ export interface RoleParams {
     connectionBonus?: number;
 }
 
+/** Values of one event (`events.<id>`): see EventParams in the engine. */
+export interface EditableEvent {
+    traitWeight: number;
+    offensiveStackFactor: number;
+    roles: Record<RoleName, { traitBonuses: Record<string, number> }>;
+    /** Settings replacing the profile's during the event (only what the file / editor sets). */
+    settings?: { lineup?: { subObjectiveWeight?: number; reserveObjectiveWeight?: number } } & Record<string, unknown>;
+}
+
 export interface EditableParams {
     _comment?: string;
     traitWeight: number;
     signWeight: number;
     settings: Settings;
     roles: Record<RoleName, RoleParams>;
+    /** "auto" (event detected from the roster's traits), "none", or an event id. */
+    eventMode: string;
+    events: Record<string, EditableEvent>;
 }
+
+export { EVENTS };
+export type { GameEvent };
 
 export const STATS = ALL_STATS;
 export const TRAITS = ALL_TRAITS;
@@ -54,7 +70,9 @@ const COMMENT =
     "statsWeights: 0-10 per sub-stat (normalised, only ratios matter). " +
     "traitBonuses / signBonuses: points added to the 0-99 stat score (a sign bonus only counts when the sign effect is active). " +
     "setter.connectionBonus: points per attacker connected with the setter. " +
-    "traitWeight multiplies every traitBonus, signWeight every signBonus and the connectionBonus. settings: thresholds of the analysis.";
+    "traitWeight multiplies every traitBonus, signWeight every signBonus and the connectionBonus. settings: thresholds of the analysis. " +
+    "events.<id>: values of an event's own traits (merged when eventMode is auto and the roster carries them, or when eventMode names the event): " +
+    "traitWeight, offensiveStackFactor (a ball carries one effect: best offensive trait in full, the others × this factor), roles.<role>.traitBonuses, settings replacing the profile's.";
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -73,7 +91,35 @@ function neutralParams(): EditableParams {
             ...(r === "setter" ? { connectionBonus: 0 } : {}),
         };
     }
-    return { _comment: COMMENT, traitWeight: 1, signWeight: 1, settings: clone(DEFAULT_SETTINGS), roles };
+    return {
+        _comment: COMMENT, traitWeight: 1, signWeight: 1, settings: clone(DEFAULT_SETTINGS), roles,
+        eventMode: "auto",
+        events: Object.fromEntries(EVENTS.map((e) => [e.id, neutralEvent(e)])),
+    };
+}
+
+function neutralEvent(e: GameEvent): EditableEvent {
+    const roles = {} as EditableEvent["roles"];
+    for (const r of ROLES) roles[r] = { traitBonuses: Object.fromEntries(e.traits.map((t) => [t, 0])) };
+    return { traitWeight: 1, offensiveStackFactor: 1, roles };
+}
+
+/** Event block of an imported file over the neutral one (known traits only). */
+function importEvent(base: EditableEvent, e: GameEvent, raw: unknown, notes: string[]): void {
+    if (!isObj(raw)) { notes.push(`"events.${e.id}" should be an object — ignored`); return; }
+    if (typeof raw.traitWeight === "number") base.traitWeight = raw.traitWeight;
+    if (typeof raw.offensiveStackFactor === "number") base.offensiveStackFactor = raw.offensiveStackFactor;
+    if (isObj(raw.roles)) {
+        for (const [role, cfg] of Object.entries(raw.roles)) {
+            if (!(ROLES as string[]).includes(role)) { notes.push(`events.${e.id}: unknown role "${role}" ignored`); continue; }
+            const tb = isObj(cfg) && isObj(cfg.traitBonuses) ? cfg.traitBonuses : {};
+            for (const [t, v] of Object.entries(tb)) {
+                if (!e.traits.includes(t)) notes.push(`events.${e.id}.roles.${role}: "${t}" is not a trait of ${e.name} — ignored`);
+                else if (typeof v === "number") base.roles[role as RoleName].traitBonuses[t] = v;
+            }
+        }
+    }
+    if (isObj(raw.settings)) base.settings = clone(raw.settings) as EditableEvent["settings"];
 }
 
 /**
@@ -135,6 +181,17 @@ export function importParams(raw: unknown): { params: EditableParams; notes: str
     mergeKnown(p.settings as unknown as Record<string, unknown>, raw.settings, new Set([
         "settings.roster.targetCounts", "settings.recruitment.singletonTraitPositions",
     ]), "settings", notes);
+    if (typeof raw.eventMode === "string") {
+        if (raw.eventMode === "auto" || raw.eventMode === "none" || EVENTS.some((e) => e.id === raw.eventMode)) p.eventMode = raw.eventMode;
+        else notes.push(`unknown eventMode "${raw.eventMode}" — auto kept`);
+    }
+    if (isObj(raw.events)) {
+        for (const [id, ev] of Object.entries(raw.events)) {
+            const e = EVENTS.find((x) => x.id === id);
+            if (!e) { notes.push(`unknown event "${id}" ignored`); continue; }
+            importEvent(p.events[id], e, ev, notes);
+        }
+    }
     for (const [role, cfg] of Object.entries(roles)) {
         if (!(ROLES as string[]).includes(role)) { notes.push(`unknown role "${role}" ignored`); continue; }
         mergeKnown(p.roles[role as RoleName] as unknown as Record<string, unknown>, cfg, new Set(), `roles.${role}`, notes);

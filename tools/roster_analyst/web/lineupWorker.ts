@@ -34,8 +34,8 @@ let params: Params;
 ctx.onmessage = (ev) => {
     const m = ev.data;
     if (m.type === "init") {
-        params = normalizeParams(m.params);
         players = parseCSVText(m.csvText);
+        params = normalizeParams(m.params, players);
         return;
     }
     try {

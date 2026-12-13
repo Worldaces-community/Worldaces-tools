@@ -33,4 +33,28 @@ export interface Params {
     roles: Record<RoleName, RoleConfig>;
     /** Analysis thresholds / weights (see config/settings.ts); completed with the defaults. */
     settings?: Partial<Settings>;
+    /**
+     * Which event values apply (config/events.ts): "auto" (default) = the event whose traits
+     * the roster carries, "none" = never, or an event id (e.g. "epicBall").
+     */
+    eventMode?: string;
+    /** Values of each event (`events.<id>`), merged over the profile when the event applies. */
+    events?: Record<string, EventParams>;
+    /** Set by normalizeParams: the event whose values were merged (null = none). */
+    activeEvent?: { id: string; name: string; offensiveStackFactor: number } | null;
+}
+
+/** User values of an event (`events.<id>` block of params.json). */
+export interface EventParams {
+    /** Multiplies the event's trait bonuses (default 1). */
+    traitWeight?: number;
+    /**
+     * A ball carries a single effect: on one player the best offensive event trait counts in
+     * full, each other one × this factor (1 = they add up, 0 = only the best). Default 1.
+     */
+    offensiveStackFactor?: number;
+    /** Event trait bonuses per role (points, like `roles.<role>.traitBonuses`). */
+    roles?: Partial<Record<RoleName, { traitBonuses?: Record<string, number> }>>;
+    /** Settings that replace the profile's during the event (e.g. lineup.subObjectiveWeight). */
+    settings?: Record<string, unknown>;
 }

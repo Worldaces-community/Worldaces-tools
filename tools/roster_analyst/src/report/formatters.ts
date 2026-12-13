@@ -86,6 +86,7 @@ const RARITY_ICONS: Record<Rarity, string> = {
     Legendary: "❆❆  ",
     Rare:      "❆   ",
     Common:    "    ",
+    Event:     " ✦  ",
 };
 
 const RARITY_COLOR: Record<Rarity, (s: string) => string> = {
@@ -94,6 +95,7 @@ const RARITY_COLOR: Record<Rarity, (s: string) => string> = {
     Legendary: paint.yellow,
     Rare:      (s) => s,
     Common:    paint.dim,
+    Event:     paint.magenta,
 };
 
 /** Colored rarity icon (fixed visible width = 4). */
