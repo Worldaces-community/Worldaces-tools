@@ -13,7 +13,7 @@ import { ScoredPlayer } from "../types";
 const N = Number(process.argv[4] ?? 14), seed = Number(process.argv[5] ?? 0);
 let all = parseCSVText(fs.readFileSync(process.argv[2], "utf-8")).filter(p => p.position !== "Academy");
 all = all.map((p, i) => ({ p, k: (i * 7919 + seed * 104729) % 1009 })).sort((a, b) => a.k - b.k).map(x => x.p).slice(0, N);
-const r = rankAll(all, parseParams(fs.readFileSync(process.argv[3], "utf-8")));
+const r = rankAll(all, parseParams(fs.readFileSync(process.argv[3], "utf-8"), all));
 const order = ["Setter","Libero","Front Outside Hitter","Back Outside Hitter","Front Middle Blocker","Back Middle Blocker","Opposite"];
 const subs = LineupBuilder.getFiveOneSubSlots();
 LineupBuilder.signSynergy = true;

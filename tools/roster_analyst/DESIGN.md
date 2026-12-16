@@ -24,7 +24,8 @@ rated 2 minor, 5 useful, 8 key per role; 0 = cannot trigger), there to show what
 - `src/config/` — `constants.ts` (labels, stats, traits, libero constants, exclusive pairs),
   `settings.ts` (**user settings**: thresholds, MILP weights, quotas — `settings` block of
   params.json, neutral defaults), `roleConfig.ts` (`normalizeParams` / `parseParams`,
-  `idealScore`, libero sub-profiles), `signs.ts` (signs, French aliases, chemistry matrix,
+  `idealScore`, libero sub-profiles, event values), `events.ts` (events with their own traits:
+  names, French names, offensive traits, help texts), `signs.ts` (signs, French aliases, chemistry matrix,
   thresholds, libero effects).
 - `src/scoring/scorer.ts` — `scorePlayer`, `rankForRole`.
 - `src/lineup/lineupBuilder.ts` — single-pass MILP of the 5-1 (starters + bench + reserves)
@@ -180,6 +181,36 @@ exclusive pairs, redundant traits) stay in the code.
 - **French aliases of the newer traits** (`playerParser.ts`): to be confirmed in game; any trait
   not recognised after translation triggers an "unknown trait" warning (otherwise its bonus would
   be silently lost).
+
+## Events with their own traits (`events`, `eventMode`)
+
+Some events draft a squad whose players carry traits that exist nowhere else. **Epic Ball**
+(12/2026): one set, energy is the players' life (0 = knocked out), every attack / serve trait
+rolls its chance but **a ball carries a single effect** (two with Empower), which hits the
+first opponent who touches the ball. Its 17 traits (`config/events.ts`, French names of the
+translated export recognised): Heal, Cleanse, Revenge, Martyr, Empower, Spread, Reflect and
+the offensive Hex, Doom, Blind, Thunder, Poison, Drain, Silence, Ice, Burn, Blast. The event
+players have the `Event` rarity (French "Événement").
+
+- **Values** = user choice, `events.<id>` block of params.json (editor: *Events* card):
+  `traitWeight` (multiplies the event's bonuses; default 1), `roles.<role>.traitBonuses` (event
+  traits only, others ignored with a warning), `offensiveStackFactor` and `settings` (replace
+  the profile's while the event applies, e.g. a bench weight λ of its own).
+- **When they apply** (`eventMode`, CLI `--event`): `auto` (default) = the first event whose
+  traits a player of the roster carries; `none`; or an event id. The roster is passed to
+  `normalizeParams` so every lineup worker resolves the same event. Without an `events.<id>`
+  block the event traits count 0 (warning). The report header names the event.
+- **Merge** (`applyEvent`, before `traitWeight`): the profile's trait bonuses are brought to
+  effective points (× `traitWeight`, which becomes 1) and the event's bonuses × the event's
+  `traitWeight` are added to the role profiles. Outside an event nothing changes (the event
+  traits do not enter `idealScore`, so regular scores keep their scale).
+- **One effect per ball** (`TRAIT_STACKS`): on one player the best offensive event trait
+  counts in full and each other one × `offensiveStackFactor` (1 = they add up, 0 = only the
+  best; default 1). `idealScore` applies the same reduction to the role's ceiling.
+- **Not modelled**: Empower being useful on a single carrier only (several carriers add up),
+  energy / knock-outs (the lineup is the regular 5-1 with its bench), a trait value that
+  depends on the bench (e.g. Martyr). Event traits are left out of the recruitment and weak-spot
+  sections (an event squad is not recruited).
 
 ## Signs & chemistry (official game mechanics)
 
@@ -400,6 +431,12 @@ Mind, setter dump for Surprise Attack on the setter, block for Defensive Special
   "traitWeight": 1,            // multiplies every traitBonus (applied at load time)
   "signWeight": 1,             // multiplies every signBonus and the setter's connectionBonus
   "settings": { ... },         // see Settings (optional, defaults otherwise)
+  "eventMode": "auto",         // which event values apply: auto | none | <event id>
+  "events": {                  // see Events (optional)
+    "epicBall": { "traitWeight": 1, "offensiveStackFactor": 0.5,
+                  "roles": { "libero": { "traitBonuses": { "Heal": 8, ... } }, ... },
+                  "settings": { "lineup": { "subObjectiveWeight": 0.6 } } }
+  },
   "roles": {                   // setter, outsideHitter, middleBlocker, oppositeHitter, libero
     "setter": {
       "statsWeights": { "setting": 10, ... },   // 18 lowercase sub-stats, any scale

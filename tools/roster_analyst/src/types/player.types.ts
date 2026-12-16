@@ -3,7 +3,7 @@
  */
 // ─── Rarity ──────────────────────────────────────────────────────────────────
 
-export type Rarity = "Common" | "Rare" | "Legendary" | "Mythic" | "Special";
+export type Rarity = "Common" | "Rare" | "Legendary" | "Mythic" | "Special" | "Event";
 
 // ─── Progress (CSV "Progress" column) ────────────────────────────────────────
 //   Improving              : still improving (matches + training)

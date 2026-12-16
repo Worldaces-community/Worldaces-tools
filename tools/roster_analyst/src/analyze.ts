@@ -78,7 +78,9 @@ export function runAnalysis(
         .buildFiveOneLineup();
 
     progress("report");
-    report((r) => r.header(players.length, options.paramsLabel ?? "params.json", availability.pool.length));
+    const label = (options.paramsLabel ?? "params.json") +
+        (params.activeEvent ? ` · ${params.activeEvent.name} event values` : "");
+    report((r) => r.header(players.length, label, availability.pool.length));
 
     // ── Role rankings ───────────────────────────────────────────────────────
     report((r) => r.reportRoleRankings(allRankings, ROLE_LABELS, params));

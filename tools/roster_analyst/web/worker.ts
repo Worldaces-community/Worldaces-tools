@@ -67,8 +67,8 @@ function spawnRunners(csvText: string, rawParams: unknown): ((job: number[]) => 
 ctx.onmessage = async (ev) => {
     const { csvText, params: rawParams, verbose, paramsLabel } = ev.data;
     try {
-        const params = normalizeParams(rawParams);
         const players = parseCSVText(csvText);
+        const params = normalizeParams(rawParams, players);
         const md = new MarkdownReporter();
         md.verbose = verbose;
         const options: AnalysisOptions = {

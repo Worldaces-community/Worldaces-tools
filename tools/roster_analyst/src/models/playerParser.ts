@@ -5,6 +5,7 @@
 import { Player, Progress, Sign } from "../types";
 import { ALL_TRAITS } from "../config/constants";
 import { ALL_SIGNS, SIGN_ALIASES } from "../config/signs";
+import { EVENT_TRAITS, EVENT_TRAIT_ALIASES } from "../config/events";
 
 /**
  * Mapping of French CSV headers (translated game) to the canonical
@@ -85,6 +86,8 @@ const TRAIT_ALIASES: Record<string, string> = {
     "Tenace": "Tenacious",
     "Chasseur": "Hunter",
     "Dernier Recours": "Last Resort",
+    // Event traits (e.g. Epic Ball): see config/events.ts.
+    ...EVENT_TRAIT_ALIASES,
 };
 
 const RARITY_ALIASES: Record<string, string> = {
@@ -93,6 +96,7 @@ const RARITY_ALIASES: Record<string, string> = {
     "Légendaire": "Legendary",
     "Mythique": "Mythic",
     "Spécial": "Special",
+    "Événement": "Event",
 };
 
 const POSITION_ALIASES: Record<string, string> = {
@@ -151,7 +155,7 @@ const tr = (map: Record<string, string>, v: string) => map[v] ?? v;
  * NEVER receive a bonus (the params do not know it). We warn once
  * per unknown name — typically a FR name missing from TRAIT_ALIASES.
  */
-const KNOWN_TRAITS = new Set(ALL_TRAITS);
+const KNOWN_TRAITS = new Set([...ALL_TRAITS, ...EVENT_TRAITS]);
 const warnedUnknownTraits = new Set<string>();
 function warnIfUnknownTrait(trait: string): void {
     if (KNOWN_TRAITS.has(trait) || warnedUnknownTraits.has(trait)) return;

@@ -11,12 +11,13 @@ import { parseCSVText } from "../src/models/playerParser";
 import { hasRole } from "../src/utils/helpers";
 import type { Player, Sign } from "../src/types";
 import {
-    EditableParams, ROLES, ROLE_TITLES, STATS, TRAITS, SIGNS, RANGES,
+    EditableParams, ROLES, ROLE_TITLES, STATS, TRAITS, SIGNS, RANGES, EVENTS,
     defaultParams, importParams, exportParams,
     STAT_HELP, TRAIT_HELP, SIGN_HELP, LIBERO_SIGN_GROUPS, SETTER_SIGN_HELP, CONNECTION_HELP,
 } from "./schema";
 import type { WorkerMessage, WorkerRequest } from "./worker";
 import { STARTER_SLOTS } from "../src/config/settings";
+import { detectEvent } from "../src/config/events";
 import type { RoleName } from "../src/types";
 
 // ─── DOM helpers ────────────────────────────────────────────────────────────
@@ -108,6 +109,7 @@ const STORE_KEY = "wa-roster-analyst:params";
 const restored = loadStored();
 let params: EditableParams = restored ?? defaultParams();
 let activeRole: RoleName = "setter";
+let activeEventRole: RoleName = "setter";
 let saveTimer: number | undefined;
 
 function loadStored(): EditableParams | null {
@@ -354,10 +356,73 @@ function renderAdvanced(): void {
     );
 }
 
+// ─── Events (their own traits and values) ───────────────────────────────────
+
+function renderEvents(): void {
+    const mode = el("select", { "aria-label": "Event values" },
+        el("option", { value: "auto" }, "Auto: when the roster carries an event's traits"),
+        el("option", { value: "none" }, "Off: never use event values"),
+        ...EVENTS.map((e) => el("option", { value: e.id }, `Always: ${e.name}`)));
+    mode.value = params.eventMode;
+    mode.addEventListener("change", () => { params.eventMode = mode.value; changed(); });
+
+    const blocks = EVENTS.map((e) => {
+        const ev = params.events[e.id];
+        const lineup = () => (ev.settings ??= {}).lineup ??= {};
+        const ownBench = ev.settings?.lineup?.subObjectiveWeight !== undefined;
+        const bench = el("div", { class: "grid2" },
+            checkbox("Own bench weight (λ) during the event", () => ownBench, (v) => {
+                if (v) lineup().subObjectiveWeight = params.settings.lineup.subObjectiveWeight;
+                else if (ev.settings?.lineup) {
+                    delete ev.settings.lineup.subObjectiveWeight;
+                    if (!Object.keys(ev.settings.lineup).length) delete ev.settings.lineup;
+                    if (!Object.keys(ev.settings).length) delete ev.settings;
+                }
+                renderEvents();
+            }, "Replaces the bench weight of the analysis thresholds while this event's values apply."),
+            ownBench ? slider({ label: "Event bench weight (λ)", min: 0.05, max: 0.95, step: 0.05,
+                help: "Must stay below 1 and above the injury reserve weight.",
+                get: () => lineup().subObjectiveWeight ?? params.settings.lineup.subObjectiveWeight,
+                set: (v) => (lineup().subObjectiveWeight = v) }) : null,
+        );
+        const tabs = el("div", { class: "tabs", role: "tablist" }, ...ROLES.map((r) => {
+            const b = el("button", { type: "button", role: "tab", class: r === activeEventRole ? "tab active" : "tab", "aria-selected": String(r === activeEventRole) }, ROLE_TITLES[r]);
+            b.addEventListener("click", () => { activeEventRole = r; renderEvents(); });
+            return b;
+        }));
+        const tb = ev.roles[activeEventRole].traitBonuses;
+        const traitCtl = e.traits.map((t) => slider({
+            label: t, help: e.help[t], ...RANGES.trait, compact: true,
+            get: () => tb[t] ?? 0, set: (v) => (tb[t] = v),
+        }));
+        return el("div", { class: "group" },
+            el("h4", {}, e.name),
+            el("div", { class: "grid2" },
+                slider({ label: `${e.name} trait weight`, min: 0, max: 3, step: 0.05,
+                    help: "Multiplies the event's trait bonuses below (the profile's trait weight does not apply to them).",
+                    get: () => ev.traitWeight, set: (v) => (ev.traitWeight = v) }),
+                slider({ label: "Offensive traits on one player", min: 0, max: 1, step: 0.05,
+                    help: `A ball carries a single effect: on one player the best of ${e.offensiveTraits.join(", ")} counts in full, each other one × this factor (1 = they add up, 0 = only the best).`,
+                    get: () => ev.offensiveStackFactor, set: (v) => (ev.offensiveStackFactor = v) }),
+            ),
+            bench,
+            tabs,
+            group("Trait bonuses", `points added to the 0-99 stat score when the ${ROLE_TITLES[activeEventRole]} has the trait (hover a name for its effect)`, traitCtl),
+        );
+    });
+
+    $("eventControls").replaceChildren(
+        el("p", { class: "ctl-help" }, "An event squad carries traits that exist nowhere else. When these values apply, the event's trait bonuses are added to the role profiles above (with the event's trait weight) and the report says so; your regular trait bonuses keep their value."),
+        el("div", { class: "ctl" }, el("div", { class: "ctl-head" }, el("label", {}, "Use event values"), mode)),
+        ...blocks,
+    );
+}
+
 function renderEditor(): void {
     renderGlobal();
     renderRoleTabs();
     renderRolePanel();
+    renderEvents();
     renderAdvanced();
 }
 
@@ -417,6 +482,7 @@ function summarize(players: Player[], warnings: string[]): void {
             stat(academy, "Academy"),
             stat(declining + retiring, "Not improving"),
             stat(signs ? "yes" : "no", "Signs"),
+            stat(detectEvent(players)?.name ?? "no", "Event squad"),
         ),
         ...warnings.map((w) => el("p", { class: "warn" }, w)),
     );

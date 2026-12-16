@@ -37,6 +37,7 @@ const RARITY_MD: Record<Rarity, string> = {
     Legendary: "❆❆ Legendary",
     Rare:      "❆ Rare",
     Common:    "Common",
+    Event:     "✦ Event",
 };
 
 function rarity(r: Rarity): string {

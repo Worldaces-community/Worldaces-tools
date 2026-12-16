@@ -9,7 +9,7 @@ import {
     EXCLUSIVE_STAT_PAIRS,
 } from "../config/constants";
 import { SETTINGS } from "../config/settings";
-import { idealScore, REDUNDANT_TRAIT_GROUPS } from "../config/roleConfig";
+import { idealScore, REDUNDANT_TRAIT_GROUPS, stackedTraitSum } from "../config/roleConfig";
 
 /**
  * The 18 lowercase attributes = the only basis for computing the score.
@@ -111,11 +111,9 @@ function computeRawScores(
             for (const t of owned) if (t !== best) suppressed.add(t);
         }
     }
-    for (const [trait, bonus] of Object.entries(config.traitBonuses)) {
-        if (!player.traits.includes(trait)) continue;
-        if (suppressed.has(trait)) continue;
-        traitScore += bonus;
-    }
+    // Event traits sharing a ball (TRAIT_STACKS): best in full, the others reduced.
+    traitScore = stackedTraitSum(Object.entries(config.traitBonuses)
+        .filter(([trait]) => player.traits.includes(trait) && !suppressed.has(trait)));
 
     // Sign: light bonus = value of the sign effect for the role (setter: 0,
     // they do not trigger a sign effect), assumed active here. Its ACTIVATION
