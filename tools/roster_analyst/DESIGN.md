@@ -168,9 +168,13 @@ exclusive pairs, redundant traits) stay in the code.
   contribution = sign bonus of the role (normalised 0-99, only if the recruit's sign effect would
   be active; the setter has none) + change in the starters' chemistry value, as in the 5-1
   objective (connections × connection bonus − sign bonus lost to inactive effects). Top 3.
-- **Recruitment — roles**: the 3 priority roles combine the lowest normalised score of the
-  weakest starter and the largest bench gap (`urgency = shortage×1e6 + (100 − score) +
-  benchDelta`, a lack of players comes first). The 3 recommended traits are chosen **jointly
+- **Recruitment — roles** (`recruitGains`): the lineup as it **could be**, not as it is. For each
+  role, a hypothetical recruit (score = mean of the current starters, no sign, eligible only for
+  that role) joins the roster and the whole 5-1 is optimized again; the role's value is the gain
+  of the objective (starters + λ bench + λᵣ reserves + chemistry). A recruit can thus free a
+  versatile starter for another role (e.g. a libero recruit sends a Special playing libero to
+  OH), which the weakest starter of the role does not show; the report lists who changes role.
+  `urgency = shortage×1e6 + gain` (a lack of players comes first). Cost: one 5-1 solve per role. The 3 recommended traits are chosen **jointly
   by a MILP** (`selectTraitTrio`): the trio that maximises the total contribution (sum of
   `traitBonuses`, reduced if already carried ≥ 2× in the lineup) to the 3 targeted roles, with an
   overlap penalty for redundant pairs (`REDUNDANT_TRAIT_GROUPS`, e.g. Meteor/Float Serve) — not

@@ -295,6 +295,11 @@ export class LineupBuilder {
     // then the Libero as 7. Sub-slots follow the same order so that
     // starters, bench and reserves line up visually.
 
+    /** Starter slots in the order of `SerializedLineup.starters`. */
+    static getFiveOneStarterDefs(): SlotDef[] {
+        return LineupBuilder.FIVE_ONE_STARTERS.map((d) => ({ ...d }));
+    }
+
     static getFiveOneSubSlots(): SubSlot[] {
         return [
             { label: "Sub Setter",     role: "setter",        replacesSlot: "Setter"               },
