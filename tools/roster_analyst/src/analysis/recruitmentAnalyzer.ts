@@ -11,7 +11,7 @@ import { ALL_SIGNS } from "../config/signs";
 import { evaluateLineup, lineupChemValue } from "../lineup/signChemistry";
 import { Sign } from "../types";
 import { analyzeWeaknesses } from "./weaknessAnalyzer";
-import { SubSlot, Substitute } from "../lineup";
+import { LineupBuilder, SubSlot, Substitute } from "../lineup";
 
 /** Short role abbreviations for compact breakdowns (OH+7 · SET+3 …). */
 export const ROLE_SIGLES: Record<RoleName, string> = {
@@ -32,6 +32,15 @@ export interface RoleUrgency {
     benchDelta: number;
     /** Eligible players missing to field starters + 1 substitute. */
     shortage: number;
+    /**
+     * Gain of the best 5-1 (objective: starters + λ bench + λᵣ reserves +
+     * chemistry) when a recruit of level `recruitLevel` playing only this role
+     * joins the roster, the whole lineup being optimized again (see
+     * `recruitGains`).
+     */
+    recruitGain: number;
+    /** Starters who change role, and players who join the six, when this recruit arrives. */
+    recruitMoves: string[];
     reason: string;
 }
 
@@ -66,15 +75,19 @@ export interface RecruitmentAnalysis {
 }
 
 /**
- * Recruitment priority per role (user rule):
- *   recruit first the roles that combine the WORST NORMALIZED SCORE
- *   of the starter and the BIGGEST BENCH GAP (drop starter → substitute).
+ * Recruitment priority per role:
  *
- *   urgency = headcount shortage × 1e6           (absolute override: without
- *                                                   enough eligible players,
- *                                                   nothing else matters)
- *           + (100 − normalized score of the weakest starter)
- *           + bench delta
+ *   urgency = headcount shortage × 1e6   (absolute override: without enough
+ *                                          eligible players, nothing else matters)
+ *           + gain of the best 5-1 with a recruit of the role
+ *
+ * The gain is measured on the lineup as it COULD be, not as it is: a recruit
+ * of level `recruitLevel` (mean score of the current starters) who plays only
+ * the role is added to the roster and the whole 5-1 is optimized again
+ * (`recruitGains`). A recruit can thus free a versatile starter for another
+ * role (e.g. a libero recruit sends a Special playing libero to OH), which a
+ * comparison with the weakest starter of the role does not see. The gain
+ * includes the bench (λ) and the reserves (λᵣ), hence the bench gap.
  *
  * The recommended traits are then those that contribute most (sum of
  * traitBonuses) to the 3 selected roles, damped if already covered in the
@@ -119,6 +132,10 @@ export function analyzeRecruitment(
         oppositeHitter: 1,
     };
 
+    const level = recruitLevel(lineup);
+    const gains = recruitGains(
+        allRankings, weaknessAnalysis.roleWeaknesses.map((rw) => rw.role), level);
+
     const roleUrgencies: RoleUrgency[] = weaknessAnalysis.roleWeaknesses
         .map((rw) => {
             const benchDelta = benchDeltaByRole[rw.role] ?? 0;
@@ -126,12 +143,15 @@ export function analyzeRecruitment(
             const need = (starterReq[rw.role] ?? 1) + 1; // starters + 1 substitute
             const shortage = Math.max(0, need - eligibleCount);
             const worstStarterScore = rw.topScore;
+            const { gain, moves } = gains.get(rw.role) ?? { gain: 0, moves: [] };
 
-            const urgency =
-                shortage * 1_000_000 + (100 - Math.min(100, worstStarterScore)) + benchDelta;
+            const urgency = shortage * 1_000_000 + gain;
 
             const reasons: string[] = [];
             if (shortage > 0) reasons.push(`short of ${shortage} eligible player(s)`);
+            const sgn = gain >= 0 ? "+" : "−";
+            reasons.push(`recruit at ${level.toFixed(0)}: lineup ${sgn}${Math.abs(gain).toFixed(1)}` +
+                (moves.length ? ` (${moves.join(", ")})` : ""));
             reasons.push(`weakest starter at ${worstStarterScore.toFixed(0)}/100`);
             if (benchDelta > 0) reasons.push(`bench at −${benchDelta.toFixed(0)}`);
 
@@ -142,6 +162,8 @@ export function analyzeRecruitment(
                 worstStarterScore,
                 benchDelta,
                 shortage,
+                recruitGain: gain,
+                recruitMoves: moves,
                 reason: reasons.join(", "),
             };
         });
@@ -163,6 +185,61 @@ export function analyzeRecruitment(
     const top3Signs = selectSigns(lineup, focusRoles, params);
 
     return { top3Roles, top3Traits, top3Signs };
+}
+
+/** Level of the hypothetical recruit: mean score of the current starters. */
+export function recruitLevel(lineup: Record<string, ScoredPlayer | null>): number {
+    const scores = Object.values(lineup).filter((x): x is ScoredPlayer => !!x).map((x) => x.score);
+    return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+}
+
+const RECRUIT_NAME = "__recruit__";
+
+/**
+ * For each role: objective gain of the best 5-1 when a recruit of score
+ * `level`, eligible only for that role, joins the roster (the lineup is
+ * optimized again from scratch, so the other players may change role), and
+ * the starters who change role (and the players who join the six). The recruit has no sign (neutral chemistry: the sign
+ * is chosen separately, see `selectSigns`) and no traits beyond its score.
+ */
+export function recruitGains(
+    allRankings: Record<RoleName, ScoredPlayer[]>,
+    roles: RoleName[],
+    level: number
+): Map<RoleName, { gain: number; moves: string[] }> {
+    const starterRoles = LineupBuilder.getFiveOneStarterDefs().map((d) => d.role);
+    const slotsOf = (s: { starters: (string | null)[] }) => {
+        const m = new Map<string, RoleName>();
+        s.starters.forEach((name, i) => { if (name) m.set(name, starterRoles[i]); });
+        return m;
+    };
+    const base = LineupBuilder.solveFiveOne(allRankings);
+    const before = slotsOf(base);
+    const out = new Map<RoleName, { gain: number; moves: string[] }>();
+    for (const role of roles) {
+        const recruit: ScoredPlayer = {
+            player: {
+                firstName: "", lastName: RECRUIT_NAME, fullName: RECRUIT_NAME,
+                roles: [], traits: [], sign: null,
+            } as unknown as Player,
+            score: level, statScore: level, traitScore: 0, signScore: 0, connectionScore: 0,
+        };
+        const next = LineupBuilder.solveFiveOne({
+            ...allRankings, [role]: [...(allRankings[role] ?? []), recruit],
+        });
+        const after = slotsOf(next);
+        const moves: string[] = [];
+        for (const [name, r] of before) {
+            const now = after.get(name);
+            // Leaving the six is implied by the newcomers: only role changes.
+            if (now && now !== r) moves.push(`${name} ${ROLE_SIGLES[r]} → ${ROLE_SIGLES[now]}`);
+        }
+        for (const [name, r] of after) {
+            if (name !== RECRUIT_NAME && !before.has(name)) moves.push(`${name} → ${ROLE_SIGLES[r]}`);
+        }
+        out.set(role, { gain: next.objective - base.objective, moves });
+    }
+    return out;
 }
 
 /**
