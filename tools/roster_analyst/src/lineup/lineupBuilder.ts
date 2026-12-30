@@ -153,6 +153,10 @@ export class LineupBuilder {
      * field the best possible reserve under the double domination
      * starter >= substitute >= reserve.
      */
+    /** Weight of a starter's score in the objective (default 1). */
+    static starterWeightOf(role: RoleName): number {
+        return SETTINGS.lineup.starterRoleWeights[role] ?? 1;
+    }
     /** Weight of a substitute's score in the objective: λ × the role's multiplier (default 1). */
     static subWeightOf(role: RoleName): number {
         return SETTINGS.lineup.subObjectiveWeight * (SETTINGS.lineup.subRoleWeights[role] ?? 1);
@@ -287,6 +291,7 @@ export class LineupBuilder {
             starterDefs, subSlotDefs, LineupBuilder.signSynergy, LineupBuilder.substitutionOrder,
             LineupBuilder.subObjectiveWeight, LineupBuilder.reserveObjectiveWeight,
             subSlotDefs.map((d) => LineupBuilder.subWeightOf(d.role)),
+            starterDefs.map((d) => LineupBuilder.starterWeightOf(d.role)),
             Object.entries(pools).map(([r, pool]) =>
                 [r, pool.map((sp) => [sp.player.fullName, sp.score, sp.signScore, sp.player.sign])]),
         ]);
@@ -376,7 +381,7 @@ export class LineupBuilder {
                 const nm = sp.player.fullName;
                 addPlayerCons(nm);
                 vars[`xs_${nm}_${i}`] = {
-                    obj:          base(sp),
+                    obj:          LineupBuilder.starterWeightOf(starterDefs[i].role) * base(sp),
                     [`sl_${i}`]:  1,
                     [`pl_${nm}`]: 1,
                 };
@@ -586,7 +591,7 @@ export class LineupBuilder {
     // ─── Sign synergy: branch & bound ─────────────────────────────────────────
     //
     // Objective:
-    //   F(S, B) = Σ starters' scores + C(S) + λ·Σ substitutes' scores
+    //   F(S, B) = Σ w_role · starters' scores + C(S) + λ·Σ substitutes' scores
     //             + λᵣ·Σ reserves' scores + λ · mean_k [C(S_k) − C(S)]
     //   C(·)  = K·(connected attackers) − Σ sign bonus (signScore) of the
     //           non-setter players whose sign effect is inactive (the score
@@ -595,6 +600,8 @@ export class LineupBuilder {
     //           `settings.lineup.substitutionOrder` (each starter replaced by
     //           their own substitute, substitutions accumulate, no return;
     //           a slot without substitute leaves the court unchanged).
+    //   w_role = `settings.lineup.starterRoleWeights` (default 1), also on the lost
+    //           sign bonus in C(·).
     // The starting 7 keeps a fixed weight of 1; the accumulated substitutions
     // add their AVERAGE chemistry gain / loss once, weighted by λ like the
     // substitutes' scores (all 7 players count, so a substitute that breaks
@@ -668,10 +675,12 @@ export class LineupBuilder {
         // depends only on the role's config): lost if the effect is inactive.
         // Setters have no sign effect to activate → never removed. A
         // substitute has the role of the slot they replace ⇒ same table.
+        // Weighted like the score it was counted in (starterRoleWeights).
+        const wS = starterDefs.map((d) => LineupBuilder.starterWeightOf(d.role));
         const starterPts = new Float64Array(nS * 13);
         starterDefs.forEach((d, i) => {
             if (courtRoleOf(d.role) === "setter") return;
-            for (const sp of pools[d.role] ?? []) starterPts[i * 13 + signIndex(sp.player.sign)] = sp.signScore;
+            for (const sp of pools[d.role] ?? []) starterPts[i * 13 + signIndex(sp.player.sign)] = wS[i] * sp.signScore;
         });
 
         type Lineup = (ScoredPlayer | null)[];
@@ -734,7 +743,7 @@ export class LineupBuilder {
             const value = rows.map((row) => cols.map((p) => {
                 const sp = roleScore.get(row.role)?.get(p);
                 if (!sp) return null;
-                return (row.kind === "s" ? 1 : row.kind === "b" ? LineupBuilder.subWeightOf(row.role) : lambdaR) * sp.score;
+                return (row.kind === "s" ? wS[row.idx] : row.kind === "b" ? LineupBuilder.subWeightOf(row.role) : lambdaR) * sp.score;
             }));
             const { total, colOf } = maxAssignment(value, cols.length);
             const at = (kind: "b" | "r", j: number): ScoredPlayer | null => {
@@ -966,7 +975,7 @@ export class LineupBuilder {
         let best: ModelSolution = base;
         let bestTotal = -Infinity;
         let bestS: Lineup = base.starters;
-        const scoreSum = (S: Lineup) => S.reduce((s, sp) => s + (sp?.score ?? 0), 0);
+        const scoreSum = (S: Lineup) => S.reduce((s, sp, i) => s + wS[i] * (sp?.score ?? 0), 0);
         const usedOf = (S: Lineup) => new Set(S.filter(Boolean).map((sp) => idxOf(sp!)));
         const allFixed = new Array<boolean>(nS).fill(true);
         const consider = (S0: Lineup): void => {
@@ -1036,14 +1045,15 @@ export class LineupBuilder {
                 const p = idxOf(sp);
                 if (used.has(p)) continue;
                 any = true;
-                if (partial + sp.score + rest <= bestTotal + 1e-9) break;
+                const pts = wS[i] * sp.score;
+                if (partial + pts + rest <= bestTotal + 1e-9) break;
                 used.add(p); S[i] = sp; pick[i] = c; fixed[i] = true;
                 // Chemistry bound (c fixed) first with the assignment without removing
                 // c (≥ the true one, cheap), then the exact assignment.
                 const syn = chemTermBound(S, fixed, used);
-                if (partial + sp.score + restAssign + syn > bestTotal + 1e-9 &&
-                    partial + sp.score + assignBound(i + 1) + syn > bestTotal + 1e-9) {
-                    dfs(i + 1, partial + sp.score);
+                if (partial + pts + restAssign + syn > bestTotal + 1e-9 &&
+                    partial + pts + assignBound(i + 1) + syn > bestTotal + 1e-9) {
+                    dfs(i + 1, partial + pts);
                 }
                 used.delete(p); S[i] = null; pick[i] = -1; fixed[i] = false;
             }

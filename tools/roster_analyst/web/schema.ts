@@ -182,7 +182,7 @@ export function importParams(raw: unknown): { params: EditableParams; notes: str
         roles = { ...roles, setter: rest };
     }
     mergeKnown(p.settings as unknown as Record<string, unknown>, raw.settings, new Set([
-        "settings.lineup.subRoleWeights", "settings.roster.targetCounts", "settings.recruitment.singletonTraitPositions",
+        "settings.lineup.starterRoleWeights", "settings.lineup.subRoleWeights", "settings.roster.targetCounts", "settings.recruitment.singletonTraitPositions",
     ]), "settings", notes);
     if (typeof raw.eventMode === "string") {
         if (raw.eventMode === "auto" || raw.eventMode === "none" || EVENTS.some((e) => e.id === raw.eventMode)) p.eventMode = raw.eventMode;

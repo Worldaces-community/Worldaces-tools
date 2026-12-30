@@ -78,3 +78,31 @@ describe("lineup.subRoleWeights", () => {
         expect(resolveSettings({ lineup: { subRoleWeights: { setter: 2, coach: 0.5, libero: 0.5 } } }).lineup.subRoleWeights).toEqual({ libero: 0.5 });
     });
 });
+
+describe("lineup.starterRoleWeights", () => {
+    const sp = (fullName: string, score: number, sign: string | null = null): ScoredPlayer => ({
+        player: { fullName, sign, traits: [] } as unknown as Player,
+        score, statScore: score, traitScore: 0, signScore: 0, connectionScore: 0,
+    });
+    // V: best libero (+8) or best OH (+6).
+    const make = (sign: string | null): Record<RoleName, ScoredPlayer[]> => ({
+        setter: [sp("S1", 80, sign), sp("S2", 60)],
+        outsideHitter: [sp("A", 80), sp("V", 76, sign), sp("B", 70), sp("C", 60), sp("D", 60)],
+        middleBlocker: [sp("M1", 80), sp("M2", 80), sp("M3", 60), sp("M4", 60)],
+        oppositeHitter: [sp("O1", 80), sp("O2", 60)],
+        libero: [sp("V", 78, sign), sp("L1", 70), sp("L2", 50)],
+    });
+    const liberoOf = (sign: string | null, starterRoleWeights: object) => {
+        applySettings(resolveSettings({ lineup: { subObjectiveWeight: 0.3, reserveObjectiveWeight: 0.1, starterRoleWeights } }));
+        return new LineupBuilder(make(sign)).buildFiveOneLineup().lineup["Libero"];
+    };
+    it.each([["without signs", null], ["with signs (branch & bound)", "Aries"]])("moves a versatile player to the heavier role, %s", (_, sign) => {
+        expect(liberoOf(sign, {})?.player.fullName).toBe("V");
+        const l = liberoOf(sign, { outsideHitter: 2 });
+        expect(l?.player.fullName).toBe("L1");
+        expect(l?.score).toBe(70); // scores unchanged
+    });
+    it("ignores unknown roles and non-positive values", () => {
+        expect(resolveSettings({ lineup: { starterRoleWeights: { setter: 0, coach: 1, libero: 1.2 } } }).lineup.starterRoleWeights).toEqual({ libero: 1.2 });
+    });
+});
