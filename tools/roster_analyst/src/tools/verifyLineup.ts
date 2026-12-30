@@ -33,7 +33,7 @@ function reserves(inUse: Set<string>, B: (ScoredPlayer | null)[]) {
 function benchPart(S: L, B: (ScoredPlayer | null)[]) {
   const inUse = new Set([...Object.values(S), ...B].filter(Boolean).map(x => x!.player.fullName));
   const m: L = {}; subs.forEach((d, j) => (m[d.replacesSlot] = B[j]));
-  return B.reduce((s, sp) => s + lam * (sp?.score ?? 0), 0) + reserves(inUse, B) +
+  return B.reduce((s, sp, j) => s + LineupBuilder.subWeightOf(subs[j].role) * (sp?.score ?? 0), 0) + reserves(inUse, B) +
     benchChemValue(substitutionStates(S, m, LineupBuilder.substitutionOrder, lam));
 }
 /**

@@ -153,6 +153,10 @@ export class LineupBuilder {
      * field the best possible reserve under the double domination
      * starter >= substitute >= reserve.
      */
+    /** Weight of a substitute's score in the objective: λ × the role's multiplier (default 1). */
+    static subWeightOf(role: RoleName): number {
+        return SETTINGS.lineup.subObjectiveWeight * (SETTINGS.lineup.subRoleWeights[role] ?? 1);
+    }
     static get reserveObjectiveWeight(): number { return SETTINGS.lineup.reserveObjectiveWeight; }
     static set reserveObjectiveWeight(v: number) { SETTINGS.lineup.reserveObjectiveWeight = v; LineupBuilder.cache.clear(); }
 
@@ -282,6 +286,7 @@ export class LineupBuilder {
         const key = JSON.stringify([
             starterDefs, subSlotDefs, LineupBuilder.signSynergy, LineupBuilder.substitutionOrder,
             LineupBuilder.subObjectiveWeight, LineupBuilder.reserveObjectiveWeight,
+            subSlotDefs.map((d) => LineupBuilder.subWeightOf(d.role)),
             Object.entries(pools).map(([r, pool]) =>
                 [r, pool.map((sp) => [sp.player.fullName, sp.score, sp.signScore, sp.player.sign])]),
         ]);
@@ -342,7 +347,6 @@ export class LineupBuilder {
         const starterPools = starterDefs.map((d) => pools[d.role] ?? []);
         const nB = subSlotDefs.length;
 
-        const lambda  = LineupBuilder.subObjectiveWeight;
         const lambdaR = LineupBuilder.reserveObjectiveWeight;
         const base = (sp: ScoredPlayer) => sp.score - sp.signScore;
 
@@ -385,7 +389,7 @@ export class LineupBuilder {
                 const nm = sp.player.fullName;
                 addPlayerCons(nm);
                 vars[`xb_${nm}_${j}`] = {
-                    obj:          lambda * base(sp),
+                    obj:          LineupBuilder.subWeightOf(subSlotDefs[j].role) * base(sp),
                     [`su_${j}`]:  1,
                     [`pl_${nm}`]: 1,
                 };
@@ -730,7 +734,7 @@ export class LineupBuilder {
             const value = rows.map((row) => cols.map((p) => {
                 const sp = roleScore.get(row.role)?.get(p);
                 if (!sp) return null;
-                return (row.kind === "s" ? 1 : row.kind === "b" ? lambda : lambdaR) * sp.score;
+                return (row.kind === "s" ? 1 : row.kind === "b" ? LineupBuilder.subWeightOf(row.role) : lambdaR) * sp.score;
             }));
             const { total, colOf } = maxAssignment(value, cols.length);
             const at = (kind: "b" | "r", j: number): ScoredPlayer | null => {
@@ -776,7 +780,7 @@ export class LineupBuilder {
             B.forEach((sp, j) => {
                 const role = subSlotDefs[j].role;
                 thr.set(role, Math.min(thr.get(role) ?? Infinity, sp?.score ?? 0));
-                if (sp) { inUse.add(idxOf(sp)); subs += lambda * sp.score; }
+                if (sp) { inUse.add(idxOf(sp)); subs += LineupBuilder.subWeightOf(subSlotDefs[j].role) * sp.score; }
             });
             const partial = subs + benchChem(S, B);
             if (floor > -Infinity) {
@@ -1127,7 +1131,6 @@ export class LineupBuilder {
         starters:    (ScoredPlayer | null)[],
         bonus:       (sp: ScoredPlayer, j: number) => number
     ): { subs: (ScoredPlayer | null)[]; reserves: (ScoredPlayer | null)[]; objective: number } {
-        const lambda  = LineupBuilder.subObjectiveWeight;
         const lambdaR = LineupBuilder.reserveObjectiveWeight;
         const nB = subSlotDefs.length;
         const inS = new Set(starters.filter(Boolean).map((sp) => sp!.player.fullName));
@@ -1144,7 +1147,7 @@ export class LineupBuilder {
             for (const sp of list) row[colIdx.get(sp.player.fullName)!] = sp;
             return row;
         });
-        const subVal = at.map((row, j) => row.map((sp) => (sp ? lambda * sp.score + bonus(sp, j) : 0)));
+        const subVal = at.map((row, j) => row.map((sp) => (sp ? LineupBuilder.subWeightOf(subSlotDefs[j].role) * sp.score + bonus(sp, j) : 0)));
 
         const roles = [...new Set(subSlotDefs.map((d) => d.role))];
         const roleOf = subSlotDefs.map((d) => roles.indexOf(d.role));

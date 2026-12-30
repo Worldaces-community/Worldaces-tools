@@ -26,6 +26,12 @@ export interface Params {
      */
     traitWeight?: number;
     /**
+     * true: traits weigh the same in every role. Each role's trait bonuses are rescaled so that
+     * its MAX_TRAITS best ones add up to the same total (the average of the roles); the ratios
+     * between a role's traits do not change. Default false. Ignored when event values apply.
+     */
+    equalTraitWeight?: boolean;
+    /**
      * Global multiplier of the signBonuses and of the setter's
      * connectionBonus (applied on load), like traitWeight. Default 1.
      */

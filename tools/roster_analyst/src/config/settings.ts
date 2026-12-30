@@ -23,6 +23,12 @@ export interface Settings {
     lineup: {
         /** Weight λ of substitutes in the 5-1 objective (0 < λ < 1). */
         subObjectiveWeight: number;
+        /**
+         * Multiplier of λ for the substitutes of a role (0-1, absent = 1): the setter's and the
+         * libero's substitutes play far less than the others. Applies to the substitute's
+         * score only; the bench chemistry term keeps λ.
+         */
+        subRoleWeights: Partial<Record<RoleName, number>>;
         /** Weight λᵣ of reserves (0 < λᵣ < λ). */
         reserveObjectiveWeight: number;
         /** Optimizes sign chemistry (if the CSV has a Sign column). */
@@ -94,6 +100,7 @@ export const DEFAULT_SETTINGS: Settings = {
     balanceExponent: 1,
     lineup: {
         subObjectiveWeight: 0.5,
+        subRoleWeights: {},
         reserveObjectiveWeight: 0.25,
         signSynergy: true,
         synergyTimeLimitSec: 300,
@@ -182,7 +189,7 @@ function merge(base: Record<string, unknown>, override: unknown, path: string, f
 /** Settings that no longer exist (replaced by signWeight + setter connectionBonus). */
 const REMOVED_SETTINGS = new Set(["lineup.perfectSynergyWinPct"]);
 
-const FREE_KEYS = new Set(["roster.targetCounts", "recruitment.singletonTraitPositions"]);
+const FREE_KEYS = new Set(["lineup.subRoleWeights", "roster.targetCounts", "recruitment.singletonTraitPositions"]);
 
 /** Full settings = defaults + user override (no side effects). */
 export function resolveSettings(override?: unknown): Settings {
@@ -190,6 +197,7 @@ export function resolveSettings(override?: unknown): Settings {
     merge(s as unknown as Record<string, unknown>, override, "", FREE_KEYS);
     sanitizeLiberoPhases(s);
     sanitizeSubstitutionOrder(s);
+    sanitizeSubRoleWeights(s);
     if (!(s.lineup.reserveObjectiveWeight < s.lineup.subObjectiveWeight && s.lineup.subObjectiveWeight < 1)) {
         console.warn(
             "⚠️  settings.lineup: expected 0 < reserveObjectiveWeight < subObjectiveWeight < 1 " +
@@ -204,6 +212,24 @@ export const STARTER_SLOTS = [
     "Setter", "Front Outside Hitter", "Back Outside Hitter", "Opposite",
     "Front Middle Blocker", "Back Middle Blocker", "Libero",
 ];
+
+const ROLES: RoleName[] = ["setter", "outsideHitter", "middleBlocker", "oppositeHitter", "libero"];
+
+/** Bench weight per role: known roles, numbers in 0-1, still above the reserves. */
+function sanitizeSubRoleWeights(s: Settings): void {
+    const out: Partial<Record<RoleName, number>> = {};
+    for (const [role, w] of Object.entries(s.lineup.subRoleWeights)) {
+        if (!(ROLES as string[]).includes(role) || typeof w !== "number" || !(w >= 0 && w <= 1)) {
+            console.warn(`⚠️  settings.lineup.subRoleWeights.${role}: known role and number between 0 and 1 expected, ignored.`);
+            continue;
+        }
+        out[role as RoleName] = w;
+        if (w * s.lineup.subObjectiveWeight <= s.lineup.reserveObjectiveWeight) {
+            console.warn(`⚠️  settings.lineup.subRoleWeights.${role}: the substitute weighs no more than an injury reserve.`);
+        }
+    }
+    s.lineup.subRoleWeights = out;
+}
 
 /** Substitution order: drops unknown slots and duplicates (with a warning). */
 function sanitizeSubstitutionOrder(s: Settings): void {

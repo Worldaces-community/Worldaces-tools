@@ -161,6 +161,7 @@ export function normalizeParams(input: unknown, players?: { traits: string[] }[]
             }
         }
     }
+    if (params.equalTraitWeight && !params.activeEvent) equalizeTraits(params);
     // The setter activates no sign effect: their chemistry value is the
     // connection with the attackers (connectionBonus) — and only theirs.
     if (Object.values(params.roles.setter.signBonuses ?? {}).some((v) => v !== 0)) {
@@ -235,6 +236,23 @@ function nonRedundantBonuses(traitBonuses: Record<string, number>): number[] {
     return out;
 }
 
+/** Best trait total a player can carry in the role (MAX_TRAITS traits, redundant ones once). */
+function bestTraitTotal(traitBonuses: Record<string, number>): number {
+    return nonRedundantBonuses(traitBonuses).sort((a, b) => b - a).slice(0, MAX_TRAITS).reduce((s, b) => s + b, 0);
+}
+
+/** `equalTraitWeight`: same best trait total in every role (their average), ratios kept. In place. */
+function equalizeTraits(params: Params): void {
+    const totals = ROLE_NAMES.map((r) => bestTraitTotal(params.roles[r].traitBonuses));
+    const rated = totals.filter((t) => t > 0);
+    const target = rated.reduce((s, t) => s + t, 0) / (rated.length || 1);
+    ROLE_NAMES.forEach((role, i) => {
+        if (totals[i] <= 0) return; // role without rated traits: nothing to scale
+        const bonuses = params.roles[role].traitBonuses;
+        for (const t of Object.keys(bonuses)) bonuses[t] *= target / totals[i];
+    });
+}
+
 /**
  * Calculate ideal score for a role configuration.
  * Theoretical ceiling of a perfect player in the position: stats at 99 (weighted mean
@@ -251,10 +269,7 @@ export function idealScore(config: RoleConfig): number {
         (sum, w) => sum + 99 * (w / weightSum),
         0
     );
-    const traitScore = nonRedundantBonuses(config.traitBonuses)
-        .sort((a, b) => b - a)
-        .slice(0, MAX_TRAITS)
-        .reduce((sum, b) => sum + b, 0);
+    const traitScore = bestTraitTotal(config.traitBonuses);
     // A player has only one sign → ceiling = the role's best sign bonus.
     const signScore = Math.max(0, ...Object.values(config.signBonuses ?? {}));
     return statScore + traitScore + signScore;
