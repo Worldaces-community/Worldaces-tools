@@ -42,6 +42,8 @@ export interface EditableEvent {
 export interface EditableParams {
     _comment?: string;
     traitWeight: number;
+    /** Traits weigh the same in every role (see Params.equalTraitWeight). */
+    equalTraitWeight: boolean;
     signWeight: number;
     settings: Settings;
     roles: Record<RoleName, RoleParams>;
@@ -70,7 +72,7 @@ const COMMENT =
     "statsWeights: 0-10 per sub-stat (normalised, only ratios matter). " +
     "traitBonuses / signBonuses: points added to the 0-99 stat score (a sign bonus only counts when the sign effect is active). " +
     "setter.connectionBonus: points per attacker connected with the setter. " +
-    "traitWeight multiplies every traitBonus, signWeight every signBonus and the connectionBonus. settings: thresholds of the analysis. " +
+    "traitWeight multiplies every traitBonus (equalTraitWeight: the best traits add up to the same total in every role), signWeight every signBonus and the connectionBonus. settings: thresholds of the analysis. " +
     "events.<id>: values of an event's own traits (merged when eventMode is auto and the roster carries them, or when eventMode names the event): " +
     "traitWeight, offensiveStackFactor (a ball carries one effect: best offensive trait in full, the others × this factor), roles.<role>.traitBonuses, settings replacing the profile's.";
 
@@ -92,7 +94,7 @@ function neutralParams(): EditableParams {
         };
     }
     return {
-        _comment: COMMENT, traitWeight: 1, signWeight: 1, settings: clone(DEFAULT_SETTINGS), roles,
+        _comment: COMMENT, traitWeight: 1, equalTraitWeight: false, signWeight: 1, settings: clone(DEFAULT_SETTINGS), roles,
         eventMode: "auto",
         events: Object.fromEntries(EVENTS.map((e) => [e.id, neutralEvent(e)])),
     };
@@ -168,6 +170,7 @@ export function importParams(raw: unknown): { params: EditableParams; notes: str
     const p = neutralParams();
     const notes: string[] = [];
     if (typeof raw.traitWeight === "number") p.traitWeight = raw.traitWeight;
+    if (typeof raw.equalTraitWeight === "boolean") p.equalTraitWeight = raw.equalTraitWeight;
     if (typeof raw.signWeight === "number") p.signWeight = raw.signWeight;
     // Older files rated the setter's signs: no sign effect to activate → dropped.
     let roles = raw.roles;
@@ -179,7 +182,7 @@ export function importParams(raw: unknown): { params: EditableParams; notes: str
         roles = { ...roles, setter: rest };
     }
     mergeKnown(p.settings as unknown as Record<string, unknown>, raw.settings, new Set([
-        "settings.roster.targetCounts", "settings.recruitment.singletonTraitPositions",
+        "settings.lineup.starterRoleWeights", "settings.lineup.subRoleWeights", "settings.roster.targetCounts", "settings.recruitment.singletonTraitPositions",
     ]), "settings", notes);
     if (typeof raw.eventMode === "string") {
         if (raw.eventMode === "auto" || raw.eventMode === "none" || EVENTS.some((e) => e.id === raw.eventMode)) p.eventMode = raw.eventMode;

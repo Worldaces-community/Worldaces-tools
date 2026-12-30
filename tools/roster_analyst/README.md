@@ -97,6 +97,7 @@ ignored.
 ```jsonc
 {
   "traitWeight": 1,          // multiplies every trait bonus
+  "equalTraitWeight": false, // true: traits weigh the same in every role
   "signWeight": 1,           // multiplies every sign bonus and the setter's connection bonus
   "settings": { ... },       // analysis thresholds — optional, defaults otherwise
   "roles": {

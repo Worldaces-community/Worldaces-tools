@@ -21,6 +21,11 @@ const lam = LineupBuilder.subObjectiveWeight, lamR = LineupBuilder.reserveObject
 const t = Date.now(); const b = new LineupBuilder(r); const res = b.buildFiveOneLineup(); const bs = b.getSubstitutes(res.lineup, subs);
 const tB = Date.now() - t;
 type L = Record<string, ScoredPlayer | null>;
+/** Players with their score and sign bonus × the starter weight of their slot (chemistry in the objective's points). */
+const w = (S: L): L => Object.fromEntries(Object.entries(S).map(([slot, sp]) => {
+  const k = LineupBuilder.starterWeightOf(FIVE_ONE_SLOT_ROLES[slot]);
+  return [slot, sp && { ...sp, score: k * sp.score, signScore: k * sp.signScore }];
+}));
 const name = (sp: ScoredPlayer | null) => sp?.player.fullName;
 function reserves(inUse: Set<string>, B: (ScoredPlayer | null)[]) {
   const thr = new Map<string, number>();
@@ -33,8 +38,8 @@ function reserves(inUse: Set<string>, B: (ScoredPlayer | null)[]) {
 function benchPart(S: L, B: (ScoredPlayer | null)[]) {
   const inUse = new Set([...Object.values(S), ...B].filter(Boolean).map(x => x!.player.fullName));
   const m: L = {}; subs.forEach((d, j) => (m[d.replacesSlot] = B[j]));
-  return B.reduce((s, sp) => s + lam * (sp?.score ?? 0), 0) + reserves(inUse, B) +
-    benchChemValue(substitutionStates(S, m, LineupBuilder.substitutionOrder, lam));
+  return B.reduce((s, sp, j) => s + LineupBuilder.subWeightOf(subs[j].role) * (sp?.score ?? 0), 0) + reserves(inUse, B) +
+    benchChemValue(substitutionStates(w(S), w(m), LineupBuilder.substitutionOrder, lam));
 }
 /**
  * Exhaustive bench optimum over the MAXIMAL benches (an empty substitute slot
@@ -53,7 +58,7 @@ function bench(S: L) {
   };
   rec(0); return best;
 }
-const scores = (S: L) => Object.values(S).reduce((s, x) => s + (x?.score ?? 0), 0) + lineupChemValue(S);
+const scores = (S: L) => Object.values(w(S)).reduce((s, x) => s + (x?.score ?? 0), 0) + lineupChemValue(w(S));
 const fB = scores(res.lineup) + benchPart(res.lineup, bs.map(s => s.sub));
 let best = -Infinity, leaves = 0; const S: L = {}; const used = new Set<string>();
 const roles = order.map(s => FIVE_ONE_SLOT_ROLES[s]);

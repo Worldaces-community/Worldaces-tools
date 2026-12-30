@@ -56,6 +56,8 @@ wrong type is ignored with a warning.
 |---|---|
 | `balanceExponent` | exponent of the power mean of the stats (1 = weighted average) |
 | `lineup.subObjectiveWeight` / `reserveObjectiveWeight` | λ / λᵣ of the 5-1 MILP (0 < λᵣ < λ < 1) |
+| `lineup.starterRoleWeights` | weight of a starter's score per role (above 0, absent = 1), e.g. `{ "outsideHitter": 1.2 }`: choice of the lineup and recruitment gains only, player scores unchanged |
+| `lineup.subRoleWeights` | multiplier of λ per role of the substitute (0-1, absent = 1), e.g. `{ "setter": 0.5, "libero": 0.25 }`: their substitutes play less; score only, the bench chemistry keeps λ |
 | `lineup.signSynergy` | exact sign-chemistry optimisation |
 | `lineup.synergyTimeLimitSec` | branch & bound time limit |
 | `lineup.substitutionOrder` | order in which starters leave for their substitute during a set (starter slots; default 2 OH, 2 MB, OP — setter and libero never replaced) |
@@ -90,8 +92,8 @@ exclusive pairs, redundant traits) stay in the code.
 - **Court order**: starters, bench and reserves are listed in serving order — 1 Setter ·
   2 Front OH · 3 Front MB · 4 Opposite · 5 Back OH · 6 Back MB · 7 Libero (`getFiveOneOrder` /
   `getFiveOneSubSlots`, `lineupBuilder.ts`).
-- **5-1 MILP** (`LineupBuilder`): joint selection of starters (weight 1), bench
-  (λ = `settings.lineup.subObjectiveWeight`) and reserves (λᵣ =
+- **5-1 MILP** (`LineupBuilder`): joint selection of starters (weight 1 × `starterRoleWeights[role]`), bench
+  (λ = `settings.lineup.subObjectiveWeight`, × `subRoleWeights[role]`) and reserves (λᵣ =
   `settings.lineup.reserveObjectiveWeight`), two-level dominance starter ≥ substitute ≥ reserve
   per role, slots at `max: 1` (a role without eligible players leaves the slot empty instead of
   making the model infeasible). **Front/back order** as post-processing: Front OH ≥ Back OH
@@ -341,6 +343,11 @@ Reference to calibrate the `traitBonuses` of params.json. The "Mechanic" column 
   `score / idealScore(role) × 99`, so scores are **comparable across roles** (otherwise roles with
   bigger trait bonuses had a higher ceiling). `idealScore` = `99 + sum of the role's 4 best
   traits` (4 = max traits, Special rarity) + best sign bonus.
+- **Same trait weight in every role** (`equalTraitWeight: true`, root of params.json, default
+  false): each role's trait bonuses are rescaled at load so that its 4 best ones add up to the
+  same total (average of the roles), ratios inside a role unchanged. Without it, one very high
+  trait raises the role's ceiling and lowers every player of that role who does not carry it.
+  Not applied when event values are merged (they are effective points).
 - **No rarity or progression term in the score**: the score reflects today's performance.
 - **Power mean** (`settings.balanceExponent` = p): stat part = (Σ wᵢ·statᵢᵖ)^(1/p), normalised
   weights. p = 1 ⇒ plain weighted average; p < 1 penalises low stats (favours balanced profiles).
@@ -433,6 +440,7 @@ Mind, setter dump for Surprise Attack on the setter, block for Defensive Special
 ```jsonc
 {
   "traitWeight": 1,            // multiplies every traitBonus (applied at load time)
+  "equalTraitWeight": false,   // true: the 4 best traits add up to the same total in every role
   "signWeight": 1,             // multiplies every signBonus and the setter's connectionBonus
   "settings": { ... },         // see Settings (optional, defaults otherwise)
   "eventMode": "auto",         // which event values apply: auto | none | <event id>
